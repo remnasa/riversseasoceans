@@ -59,12 +59,19 @@ sudo systemctl status uvicorn
 # Check logs
 sudo journalctl -u uvicorn --no-pager | tail -30
 
-# Run tests (from backend/)
-cd backend && pytest
+# Install exact backend versions from uv.lock (local)
+cd backend && uv sync
+
+# Run tests and type checks (from backend/)
+cd backend && uv run pytest
+cd backend && uv run mypy app tests alembic/env.py
 
 # Lint (from backend/)
-cd backend && ruff check .
-cd backend && ruff check --fix . && ruff format .
+cd backend && uv run ruff check .
+cd backend && uv run ruff check --fix . && uv run ruff format .
+
+# Frontend checks
+cd frontend && npm run lint && npm run typecheck && npm test
 
 # Build frontend
 cd frontend && npm run build

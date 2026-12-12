@@ -1,0 +1,28 @@
+# Dependabot opens small pull requests when a dependency has an update, so
+# each upgrade is tested by CI and reviewed on its own.
+version: 2
+updates:
+  # Backend Python packages: updates backend/pyproject.toml and uv.lock. CI
+  # then checks that backend/requirements.txt was re-exported.
+  - package-ecosystem: uv
+    directory: /backend
+    schedule:
+      interval: weekly
+    groups:
+      dev-tools:
+        dependency-type: development
+
+  # Frontend npm packages.
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+    groups:
+      dev-tools:
+        dependency-type: development
+
+  # The actions used in .github/workflows, pinned by commit SHA.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

@@ -27,14 +27,12 @@ Nginx (port 443, SSL)
 ```bash
 # Terminal 1 — backend
 cd backend
-python -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000
+uv sync                     # exact versions from uv.lock into .venv
+uv run uvicorn app.main:app --reload --port 8000
 
 # Terminal 2 — frontend
 cd frontend
-npm install
+npm ci
 npm run dev   # Vite on :5173, proxies /api → :8000
 ```
 
@@ -43,33 +41,60 @@ Open `http://localhost:5173` in your browser.
 ## Running Tests
 
 ```bash
+# Backend
 cd backend
-source venv/bin/activate
-pytest
-ruff check .
+uv run ruff check .
+uv run mypy app tests alembic/env.py
+uv run pytest
+
+# Frontend
+cd frontend
+npm run lint
+npm run typecheck
+npm test              # Vitest component tests
+npm run test:e2e      # Playwright browser + accessibility tests
+                      # (first time: npx playwright install chromium)
 ```
+
+### Changing backend dependencies
+
+Dependencies live in `backend/pyproject.toml` and are locked in `backend/uv.lock`. The
+server still installs with pip from `backend/requirements.txt`, which is exported from
+the lock with hashes. After any change:
+
+```bash
+cd backend
+uv add <package>            # or: uv add --dev <package>
+uv export --frozen --no-dev --no-emit-project --format requirements-txt -o requirements.txt
+```
+
+Commit `pyproject.toml`, `uv.lock` and `requirements.txt` together. CI fails if they
+disagree. Dependabot opens weekly update PRs.
 
 ## Database Migrations
 
 ```bash
 cd backend
-source venv/bin/activate
 export DB_PASSWORD=your_password
 
 # Apply all migrations
-alembic upgrade head
+uv run alembic upgrade head
 
 # Create a new migration after model changes
-alembic revision --autogenerate -m "description"
+uv run alembic revision --autogenerate -m "description"
 ```
 
 ## CI/CD
 
-On every push to `main`, GitHub Actions runs:
+On every pull request and every push to `main`, GitHub Actions runs:
 
-1. **Test** — `ruff check` + `pytest`
-2. **Build** — `npm run build` (Node 24)
-3. **Deploy** — SSH into the server, pull, install deps, run migrations, rebuild frontend, restart Uvicorn
+1. **Test** — lock checks, `ruff check`, `mypy`, `pytest`, migrations up and down on a throwaway PostgreSQL, `pip-audit`
+2. **Build** — `npm ci`, lint, type check, Vitest, `npm run build`, `npm audit` (Node 24)
+3. **E2E** — Playwright browser and accessibility tests
+
+Only a push to `main` then runs:
+
+4. **Deploy** — SSH into the server, pull, install deps, run migrations, rebuild frontend, restart Uvicorn
 
 Manual deploy (if needed):
 
@@ -80,7 +105,7 @@ git pull
 source venv/bin/activate
 pip install -r backend/requirements.txt
 cd backend && alembic upgrade head
-cd ~/riversseasoceans/frontend && npm install && npm run build
+cd ~/riversseasoceans/frontend && npm ci && npm run build
 sudo systemctl restart uvicorn
 ```
 
