@@ -1,0 +1,88 @@
+.main {
+  min-height: 100vh;
+  background: #0a1628;
+  color: #d4b896;
+  font-family: Georgia, serif;
+  padding: 3rem 1.5rem;
+}
+
+.container {
+  max-width: 680px;
+  margin: 0 auto;
+}
+
+.nav {
+  margin-bottom: 2rem;
+}
+
+.navLink {
+  color: #6baed6;
+  text-decoration: none;
+  font-size: 0.9rem;
+}
+
+.title {
+  font-size: 2rem;
+  color: #c9a87c;
+  margin-bottom: 2rem;
+  letter-spacing: 0.05em;
+}
+
+.list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.item {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  padding: 1rem 0;
+  border-bottom: 1px solid rgba(212, 184, 150, 0.15);
+}
+
+.postLink {
+  color: #d4b896;
+  text-decoration: none;
+  font-size: 1.1rem;
+}
+
+.date {
+  font-size: 0.8rem;
+  opacity: 0.5;
+  white-space: nowrap;
+}
+
+.meta {
+  opacity: 0.6;
+  font-size: 0.9rem;
+}
+
+/* Inline styles can't do :hover or :focus-visible; a stylesheet can. */
+.navLink:hover,
+.postLink:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* Show a clear ring when a link is reached with the keyboard (Tab). */
+.navLink:focus-visible,
+.postLink:focus-visible {
+  outline: 2px solid #6baed6;
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+/* Phones: stack each post's title above its date instead of squeezing them. */
+@media (max-width: 480px) {
+  .main {
+    padding: 2rem 1rem;
+  }
+
+  .item {
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+}

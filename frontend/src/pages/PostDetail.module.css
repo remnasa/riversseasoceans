@@ -1,0 +1,75 @@
+.main {
+  min-height: 100vh;
+  background: #0a1628;
+  color: #d4b896;
+  font-family: Georgia, serif;
+  padding: 3rem 1.5rem;
+}
+
+.container {
+  max-width: 680px;
+  margin: 0 auto;
+}
+
+.nav {
+  margin-bottom: 2rem;
+}
+
+.navLink {
+  color: #6baed6;
+  text-decoration: none;
+  font-size: 0.9rem;
+}
+
+.title {
+  font-size: 2rem;
+  color: #c9a87c;
+  margin-bottom: 0.5rem;
+  letter-spacing: 0.05em;
+}
+
+.date {
+  font-size: 0.8rem;
+  opacity: 0.5;
+  margin-bottom: 2rem;
+}
+
+.body {
+  line-height: 1.8;
+  font-size: 1.05rem;
+}
+
+/* Keep wide Markdown content (images, code blocks) inside the column. */
+.body img {
+  max-width: 100%;
+  height: auto;
+}
+
+.body pre {
+  overflow-x: auto;
+}
+
+.meta {
+  opacity: 0.6;
+  font-size: 0.9rem;
+}
+
+/* Inline styles can't do :hover or :focus-visible; a stylesheet can. */
+.navLink:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* Show a clear ring when a link is reached with the keyboard (Tab). */
+.navLink:focus-visible {
+  outline: 2px solid #6baed6;
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+/* Phones: a little less padding around the page. */
+@media (max-width: 480px) {
+  .main {
+    padding: 2rem 1rem;
+  }
+}
