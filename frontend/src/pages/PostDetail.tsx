@@ -90,7 +90,10 @@ function NotFound() {
     <>
       <h1 className={styles.title}>Post not found</h1>
       <p className={styles.meta}>
-        This post doesn't exist or is no longer published.{' '}
+        This post doesn't exist or is no longer published.
+      </p>
+      {/* Kept out of the muted paragraph above so the link stays full contrast. */}
+      <p>
         <Link to="/blog" className={styles.navLink}>Back to the blog</Link>
       </p>
     </>

@@ -30,13 +30,27 @@
 
 .date {
   font-size: 0.8rem;
-  opacity: 0.5;
+  /* 0.7 keeps this muted but readable: lower values fall below the
+     WCAG AA contrast ratio of 4.5:1 against the dark background. */
+  opacity: 0.7;
   margin-bottom: 2rem;
 }
 
 .body {
   line-height: 1.8;
   font-size: 1.05rem;
+}
+
+/* Links inside a post. The browser's default blue is unreadable on the
+   dark background, so use the same light blue as the nav links. */
+.body a {
+  color: #6baed6;
+}
+
+.body a:focus-visible {
+  outline: 2px solid #6baed6;
+  outline-offset: 3px;
+  border-radius: 2px;
 }
 
 /* Keep wide Markdown content (images, code blocks) inside the column. */
@@ -50,7 +64,9 @@
 }
 
 .meta {
-  opacity: 0.6;
+  /* 0.7 keeps this muted but readable: lower values fall below the
+     WCAG AA contrast ratio of 4.5:1 against the dark background. */
+  opacity: 0.7;
   font-size: 0.9rem;
 }
 

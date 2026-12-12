@@ -51,12 +51,16 @@
 
 .date {
   font-size: 0.8rem;
-  opacity: 0.5;
+  /* 0.7 keeps this muted but readable: lower values fall below the
+     WCAG AA contrast ratio of 4.5:1 against the dark background. */
+  opacity: 0.7;
   white-space: nowrap;
 }
 
 .meta {
-  opacity: 0.6;
+  /* 0.7 keeps this muted but readable: lower values fall below the
+     WCAG AA contrast ratio of 4.5:1 against the dark background. */
+  opacity: 0.7;
   font-size: 0.9rem;
 }
 
