@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router'
+import type { PostSummary } from '../api/types'
 
 export default function BlogList() {
-  const [posts, setPosts] = useState([])
+  const [posts, setPosts] = useState<PostSummary[]>([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -93,4 +94,4 @@ const styles = {
     opacity: 0.6,
     fontSize: '0.9rem',
   },
-}
+} satisfies Record<string, CSSProperties>

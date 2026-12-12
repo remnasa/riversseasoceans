@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { Link, useParams } from 'react-router'
 import Markdown from 'react-markdown'
+import type { Post } from '../api/types'
 
 export default function PostDetail() {
   const { slug } = useParams()
-  const [post, setPost] = useState(null)
+  const [post, setPost] = useState<Post | null>(null)
   const [notFound, setNotFound] = useState(false)
 
   useEffect(() => {
@@ -98,4 +99,4 @@ const styles = {
     opacity: 0.6,
     fontSize: '0.9rem',
   },
-}
+} satisfies Record<string, CSSProperties>

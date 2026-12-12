@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 
 export default function Home() {
-  const [status, setStatus] = useState(null)
+  const [status, setStatus] = useState<string | null>(null)
 
   useEffect(() => {
     fetch('/api/health')
@@ -70,4 +70,4 @@ const styles = {
     opacity: 0.4,
     letterSpacing: '0.1em',
   },
-}
+} satisfies Record<string, CSSProperties>
