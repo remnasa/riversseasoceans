@@ -1,13 +1,21 @@
 import { useEffect, useState, type CSSProperties } from 'react'
+import { fetchHealth } from '../api/health'
 
 export default function Home() {
   const [status, setStatus] = useState<string | null>(null)
 
   useEffect(() => {
-    fetch('/api/health')
-      .then((r) => r.json())
-      .then((data) => setStatus(data.status))
-      .catch(() => setStatus('error'))
+    const controller = new AbortController()
+
+    fetchHealth(controller.signal)
+      .then((health) => {
+        if (!controller.signal.aborted) setStatus(health)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setStatus('error')
+      })
+
+    return () => controller.abort()
   }, [])
 
   return (
