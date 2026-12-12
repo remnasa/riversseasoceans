@@ -1,0 +1,71 @@
+.main {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0a1628;
+  color: #d4b896;
+  font-family: Georgia, serif;
+}
+
+.card {
+  text-align: center;
+  padding: 3rem;
+}
+
+.title {
+  font-size: 2.5rem;
+  letter-spacing: 0.05em;
+  margin-bottom: 1rem;
+  color: #c9a87c;
+}
+
+.subtitle {
+  font-size: 1.1rem;
+  opacity: 0.8;
+  margin-bottom: 2rem;
+}
+
+.nav {
+  margin-top: 2rem;
+}
+
+.link {
+  color: #6baed6;
+  text-decoration: none;
+  font-size: 1rem;
+  letter-spacing: 0.05em;
+}
+
+/* Inline styles can't do :hover or :focus-visible; a stylesheet can. */
+.link:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* Show a clear ring when the link is reached with the keyboard (Tab). */
+.link:focus-visible {
+  outline: 2px solid #6baed6;
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+.status {
+  margin-top: 2rem;
+  font-size: 0.75rem;
+  /* 0.7 keeps this muted but readable: lower values fall below the
+     WCAG AA contrast ratio of 4.5:1 against the dark background. */
+  opacity: 0.7;
+  letter-spacing: 0.1em;
+}
+
+/* Phones: a little less padding and a smaller heading so the title fits. */
+@media (max-width: 480px) {
+  .card {
+    padding: 2rem 1.25rem;
+  }
+
+  .title {
+    font-size: 2rem;
+  }
+}
