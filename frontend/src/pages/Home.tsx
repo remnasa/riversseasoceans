@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
 import { fetchHealth } from '../api/health'
 import styles from './Home.module.css'
 
@@ -27,7 +28,7 @@ export default function Home() {
           A personal learning platform and portfolio.
         </p>
         <nav className={styles.nav}>
-          <a href="/blog" className={styles.link}>Blog</a>
+          <Link to="/blog" className={styles.link}>Blog</Link>
         </nav>
         {status && (
           <p className={styles.status}>

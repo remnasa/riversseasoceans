@@ -69,7 +69,9 @@ uv export --frozen --no-dev --no-emit-project --format requirements-txt -o requi
 ```
 
 Commit `pyproject.toml`, `uv.lock` and `requirements.txt` together. CI fails if they
-disagree. Dependabot opens weekly update PRs.
+disagree. Dependabot opens weekly update PRs that change only `pyproject.toml` and
+`uv.lock`, so their export check fails: check out the Dependabot branch, run the
+`uv export` line above, commit and push, and CI goes green.
 
 ## Database Migrations
 
@@ -94,7 +96,7 @@ On every pull request and every push to `main`, GitHub Actions runs:
 
 Only a push to `main` then runs:
 
-4. **Deploy** — SSH into the server, pull, install deps, run migrations, rebuild frontend, restart Uvicorn
+4. **Deploy** — SSH into the server, move to the tested commit, install deps, run migrations, rebuild frontend, restart Uvicorn, then check health for 30 seconds and roll back the code, packages and site if it fails
 
 Manual deploy (if needed):
 
@@ -122,13 +124,14 @@ sudo systemctl restart uvicorn
 ```
 riversseasoceans/
 ├── .github/
+│   ├── dependabot.yml         # Weekly update PRs (uv, npm, actions), 7-day cooldown
 │   └── workflows/
-│       └── ci.yml             # Test → build → deploy on push to main
+│       └── ci.yml             # Test, build and e2e on every PR; deploy on push to main
 ├── backend/
 │   ├── app/
 │   │   ├── main.py            # FastAPI app entry point
 │   │   ├── config.py          # Settings via env vars (pydantic-settings)
-│   │   ├── database.py        # SQLAlchemy async engine + Base
+│   │   ├── database.py        # SQLAlchemy async engine, URL built with URL.create
 │   │   ├── routers/
 │   │   │   ├── health.py      # GET /api/health
 │   │   │   └── posts.py       # GET /api/posts, GET /api/posts/{slug}
@@ -136,24 +139,20 @@ riversseasoceans/
 │   │   │   └── post.py        # Post ORM model
 │   │   └── schemas/
 │   │       └── post.py        # PostResponse Pydantic schema
-│   ├── tests/
-│   │   ├── conftest.py        # Async test client + in-memory SQLite DB
-│   │   ├── test_main.py       # Health endpoint tests
-│   │   └── test_posts.py      # Posts endpoint tests
+│   ├── tests/                 # pytest + pytest-asyncio, in-memory SQLite
 │   ├── alembic/               # DB migrations
 │   ├── alembic.ini
-│   ├── pyproject.toml         # Ruff + pytest config
-│   └── requirements.txt
+│   ├── pyproject.toml         # Dependencies, Ruff, mypy and pytest config
+│   ├── uv.lock                # Exact versions of every package
+│   └── requirements.txt       # Exported from uv.lock with hashes, for the server
 └── frontend/
     ├── src/
-    │   ├── main.jsx            # React entry point
-    │   ├── App.jsx             # React Router — / /blog /blog/:slug
-    │   ├── App.css
-    │   ├── index.css
-    │   ├── pages/
-    │   │   ├── Home.jsx        # Landing page
-    │   │   ├── BlogList.jsx    # GET /api/posts → list of posts
-    │   │   └── PostDetail.jsx  # GET /api/posts/:slug → Markdown post
-    │   └── assets/
-    └── vite.config.js          # /api proxy → :8000 in dev
+    │   ├── main.tsx            # React entry point
+    │   ├── App.tsx             # React Router: / /blog /blog/:slug
+    │   ├── api/                # Typed fetch helpers and response types
+    │   ├── pages/              # Home, BlogList, PostDetail (+ CSS Modules and Vitest tests)
+    │   └── test/               # Vitest setup
+    ├── e2e/                    # Playwright browser + axe accessibility tests
+    ├── eslint.config.js        # ESLint with typescript-eslint
+    └── vite.config.ts          # /api proxy → :8000 in dev
 ```
