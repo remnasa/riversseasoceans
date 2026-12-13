@@ -1,0 +1,39 @@
+# Dependabot opens small pull requests when a dependency has an update, so
+# each upgrade is tested by CI and reviewed on its own.
+#
+# cooldown waits 7 days after a release before proposing it. Most hijacked
+# or broken releases are found and pulled within days, so this skips them.
+version: 2
+updates:
+  # Backend Python packages: updates backend/pyproject.toml and uv.lock, but
+  # not backend/requirements.txt. Its CI run fails the "requirements.txt
+  # matches uv.lock" step on purpose: re-export on that branch and push (see
+  # README.md), then CI goes green.
+  - package-ecosystem: uv
+    directory: /backend
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      dev-tools:
+        dependency-type: development
+
+  # Frontend npm packages.
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      dev-tools:
+        dependency-type: development
+
+  # The actions used in .github/workflows, pinned by commit SHA.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7

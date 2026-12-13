@@ -59,12 +59,19 @@ sudo systemctl status uvicorn
 # Check logs
 sudo journalctl -u uvicorn --no-pager | tail -30
 
-# Run tests (from backend/)
-cd backend && pytest
+# Install exact backend versions from uv.lock (local)
+cd backend && uv sync
+
+# Run tests and type checks (from backend/)
+cd backend && uv run pytest
+cd backend && uv run mypy app tests alembic/env.py
 
 # Lint (from backend/)
-cd backend && ruff check .
-cd backend && ruff check --fix . && ruff format .
+cd backend && uv run ruff check .
+cd backend && uv run ruff check --fix . && uv run ruff format .
+
+# Frontend checks
+cd frontend && npm run lint && npm run typecheck && npm test
 
 # Build frontend
 cd frontend && npm run build
@@ -115,15 +122,24 @@ separate services on the same server — they do not live in this codebase.
 
 **Python (backend):**
 - Python 3.11, Ruff enforced (`E`, `W`, `F`, `I`, `N`, `UP`, `S`)
+- Dependencies in `backend/pyproject.toml`, locked in `backend/uv.lock`; the server installs
+  the hashed `backend/requirements.txt` exported from the lock
+- mypy checked in CI (`uv run mypy app tests alembic/env.py`)
+- Tests: pytest + pytest-asyncio
 - All endpoints async — no sync FastAPI routes
 - SQLAlchemy 2.0: `select()` syntax, `mapped_column()`, `AsyncSession`
 - Pydantic v2: `ConfigDict`, not class-based `Config`
 - Type hints on every function signature
 
-**JavaScript (frontend):**
-- React 19 + Vite, `.jsx` files
-- No TypeScript yet — add only if explicitly decided
-- ESLint (if configured)
+**TypeScript (frontend):**
+- Decided 2026-12-12 in the package review: the frontend is TypeScript, with React 19 + Vite
+- `.ts` / `.tsx` files only; no new `.js` / `.jsx` source files
+- `strict` mode, `noUnusedLocals`, `noUnusedParameters` (see `tsconfig.app.json`)
+- No `any`; type component props and API responses (`src/api/`)
+- Routing with react-router; styles with CSS Modules
+- ESLint with typescript-eslint and react-hooks rules
+- Before a PR: `npm run lint`, `npm run typecheck`, `npm test` (Vitest) and
+  `npm run test:e2e` (Playwright with axe accessibility checks); CI runs all of them
 
 **Naming:**
 | Thing | Style | Example |

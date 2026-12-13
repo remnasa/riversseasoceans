@@ -1,3 +1,5 @@
+from collections.abc import Sequence
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,7 +12,7 @@ router = APIRouter(prefix="/api")
 
 
 @router.get("/posts", response_model=list[PostResponse])
-async def list_posts(db: AsyncSession = Depends(get_db)):
+async def list_posts(db: AsyncSession = Depends(get_db)) -> Sequence[Post]:
     result = await db.execute(
         select(Post).where(Post.is_published.is_(True)).order_by(Post.published_at.desc())
     )
@@ -18,7 +20,7 @@ async def list_posts(db: AsyncSession = Depends(get_db)):
 
 
 @router.get("/posts/{slug}", response_model=PostResponse)
-async def get_post(slug: str, db: AsyncSession = Depends(get_db)):
+async def get_post(slug: str, db: AsyncSession = Depends(get_db)) -> Post:
     result = await db.execute(
         select(Post).where(Post.slug == slug, Post.is_published.is_(True))
     )

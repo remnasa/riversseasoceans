@@ -3,6 +3,13 @@ name: CI/CD
 on:
   push:
     branches: [main]
+  # Run the checks on pull requests too, so a PR shows pass or fail before it
+  # is merged. Deploy still runs only on a push to main (see its "if").
+  pull_request:
+
+# The jobs only need to read the code. Nothing here writes to the repository.
+permissions:
+  contents: read
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -10,77 +17,226 @@ env:
 jobs:
   test:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    # A throwaway PostgreSQL that exists only for this job, used to check that
+    # the migrations run on a real database. Trust auth on the runner's
+    # localhost means no password appears anywhere in this file.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_USER: rso_user
+          POSTGRES_DB: rso
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U rso_user"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
+      # Actions are pinned to a full commit SHA (the tag is in the comment), so
+      # a moved or hijacked tag cannot change what runs here. Dependabot keeps
+      # the pins up to date.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
+
+      # uv itself is pinned too, and the download must match the checksum
+      # that ships inside this pinned setup-uv release.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+          require-checksums: true
           python-version: '3.11'
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
 
-      - name: Cache pip
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/pip
-          key: ${{ runner.os }}-pip-${{ hashFiles('backend/requirements.txt') }}
-          restore-keys: |
-            ${{ runner.os }}-pip-
+      - name: Check uv.lock matches pyproject.toml
+        run: uv lock --check
 
-      - name: Install backend dependencies
-        run: pip install -r backend/requirements.txt
+      - name: Install exact versions from uv.lock
+        run: uv sync --frozen
+
+      - name: Check requirements.txt matches uv.lock
+        run: |
+          uv export --frozen --no-dev --no-emit-project --format requirements-txt -o requirements.txt
+          git diff --exit-code requirements.txt
 
       - name: Ruff check
-        run: cd backend && ruff check .
+        run: uv run --frozen ruff check .
+
+      - name: Mypy
+        run: uv run --frozen mypy app tests alembic/env.py
 
       - name: Pytest
-        run: cd backend && pytest
+        run: uv run --frozen pytest
+
+      - name: Migrations run up and down on PostgreSQL
+        run: |
+          uv run --frozen alembic upgrade head
+          uv run --frozen alembic downgrade base
+          uv run --frozen alembic upgrade head
+
+      # Checks the exact production versions against known vulnerabilities.
+      - name: pip-audit
+        run: uvx pip-audit@2.10.1 -r requirements.txt --disable-pip --require-hashes
 
   build:
     runs-on: ubuntu-latest
-    needs: test
+    defaults:
+      run:
+        working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      # npm ci installs exactly what package-lock.json says and fails if the
+      # lock and package.json disagree. npm install can quietly change the lock.
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Unit and component tests (Vitest)
+        run: npm test
+
+      - name: Build frontend
+        run: npm run build
+
+      - name: npm audit (production dependencies)
+        run: npm audit --omit=dev
+
+  e2e:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install frontend dependencies
-        run: cd frontend && npm install
+        run: npm ci
 
-      - name: Build frontend
-        run: cd frontend && npm run build
+      - name: Install the Chromium browser for Playwright
+        run: npx playwright install --with-deps chromium
+
+      # Builds the site, opens it in a real browser (desktop and phone sizes)
+      # and runs the axe accessibility scan on each page.
+      - name: End-to-end and accessibility tests (Playwright)
+        run: npm run test:e2e
 
   deploy:
+    # Only a push to main deploys. Pull requests run the checks above only.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    needs: [test, build]
+    needs: [test, build, e2e]
+    # One deploy at a time. A second push waits instead of running its
+    # install and build in the middle of the first one.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
     steps:
       - name: Deploy to server
-        uses: appleboy/ssh-action@v1
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
         with:
           host: ${{ secrets.SERVER_HOST }}
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
           script: |
             cd ~/riversseasoceans
+
+            # Deploy exactly the commit that passed the checks above, not whatever
+            # main points at by the time this runs.
             PREVIOUS_COMMIT=$(git rev-parse HEAD)
-            git pull
-            source venv/bin/activate
-            pip install -r backend/requirements.txt
-            cd backend && alembic upgrade head
-            cd ~/riversseasoceans/frontend && npm install && npm run build
-            sudo systemctl restart uvicorn
-            sleep 5
-            if curl -sf --unix-socket /run/uvicorn/uvicorn.sock http://localhost/api/health; then
-              echo "Health check passed — deploy successful"
-              exit 0
-            else
-              echo "Health check failed — rolling back to $PREVIOUS_COMMIT"
-              cd ~/riversseasoceans
-              git checkout "$PREVIOUS_COMMIT"
-              source venv/bin/activate
-              pip install -r backend/requirements.txt
-              sudo systemctl restart uvicorn
+            if ! git fetch origin main || ! git merge --ff-only "${{ github.sha }}"; then
+              echo "Could not fast-forward to ${{ github.sha }}. Nothing was restarted."
               exit 1
             fi
+
+            # Put the code, the packages and the built site back as they were.
+            # git reset (not checkout) keeps HEAD on main, so the next deploy works.
+            roll_back() {
+              cd ~/riversseasoceans
+              git reset --hard "$PREVIOUS_COMMIT"
+              source venv/bin/activate
+              pip install -r "$FROZEN"
+              (cd frontend && npm ci && npm run build) || echo "Rebuilding the old site failed."
+              sudo systemctl restart uvicorn
+            }
+
+            # Save the exact package versions running now, for a rollback.
+            source venv/bin/activate
+            FROZEN=~/rso-packages-$PREVIOUS_COMMIT.txt
+            pip freeze --exclude-editable > "$FROZEN"
+
+            # requirements.txt is exported from uv.lock: exact versions with
+            # hashes, production packages only. If any download fails its hash
+            # check, pip installs nothing, so stop before restarting.
+            if ! pip install -r backend/requirements.txt; then
+              echo "pip install failed. Moving the code back to $PREVIOUS_COMMIT; nothing was restarted."
+              git reset --hard "$PREVIOUS_COMMIT"
+              exit 1
+            fi
+
+            # A failed migration stops the deploy before the restart. The
+            # database is not downgraded automatically; check it by hand.
+            if ! (cd backend && alembic upgrade head); then
+              echo "alembic upgrade failed. Rolling back the code; check the database by hand."
+              roll_back
+              exit 1
+            fi
+
+            if ! (cd frontend && npm ci && npm run build); then
+              echo "Frontend build failed. Rolling back."
+              roll_back
+              exit 1
+            fi
+
+            sudo systemctl restart uvicorn
+
+            check_health() {
+              for i in 1 2 3 4 5 6; do
+                sleep 5
+                if curl -sf --unix-socket /run/uvicorn/uvicorn.sock http://localhost/api/health > /dev/null; then
+                  return 0
+                fi
+              done
+              return 1
+            }
+
+            if check_health; then
+              echo "Health check passed. Deploy successful at $(git rev-parse HEAD)"
+              exit 0
+            fi
+
+            echo "Health check failed. Rolling back to $PREVIOUS_COMMIT"
+            roll_back
+            if check_health; then
+              echo "Rolled back to $PREVIOUS_COMMIT and the health check passes. The deploy is still marked failed."
+            else
+              echo "Rolled back to $PREVIOUS_COMMIT but the health check STILL fails. Investigate the server now."
+            fi
+            exit 1
