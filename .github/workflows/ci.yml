@@ -45,8 +45,12 @@ jobs:
         with:
           persist-credentials: false
 
+      # uv itself is pinned too, and the download must match the checksum
+      # that ships inside this pinned setup-uv release.
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.11.32"
+          require-checksums: true
           python-version: '3.11'
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
@@ -79,7 +83,7 @@ jobs:
 
       # Checks the exact production versions against known vulnerabilities.
       - name: pip-audit
-        run: uvx pip-audit -r requirements.txt --disable-pip --require-hashes
+        run: uvx pip-audit@2.10.1 -r requirements.txt --disable-pip --require-hashes
 
   build:
     runs-on: ubuntu-latest
@@ -149,6 +153,11 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     needs: [test, build, e2e]
+    # One deploy at a time. A second push waits instead of running its
+    # install and build in the middle of the first one.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
     steps:
       - name: Deploy to server
         uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
@@ -158,12 +167,31 @@ jobs:
           key: ${{ secrets.SERVER_SSH_KEY }}
           script: |
             cd ~/riversseasoceans
+
+            # Deploy exactly the commit that passed the checks above, not whatever
+            # main points at by the time this runs.
             PREVIOUS_COMMIT=$(git rev-parse HEAD)
-            if ! git pull --ff-only; then
-              echo "git pull failed. Nothing was restarted."
+            if ! git fetch origin main || ! git merge --ff-only "${{ github.sha }}"; then
+              echo "Could not fast-forward to ${{ github.sha }}. Nothing was restarted."
               exit 1
             fi
+
+            # Put the code, the packages and the built site back as they were.
+            # git reset (not checkout) keeps HEAD on main, so the next deploy works.
+            roll_back() {
+              cd ~/riversseasoceans
+              git reset --hard "$PREVIOUS_COMMIT"
+              source venv/bin/activate
+              pip install -r "$FROZEN"
+              (cd frontend && npm ci && npm run build) || echo "Rebuilding the old site failed."
+              sudo systemctl restart uvicorn
+            }
+
+            # Save the exact package versions running now, for a rollback.
             source venv/bin/activate
+            FROZEN=~/rso-packages-$PREVIOUS_COMMIT.txt
+            pip freeze --exclude-editable > "$FROZEN"
+
             # requirements.txt is exported from uv.lock: exact versions with
             # hashes, production packages only. If any download fails its hash
             # check, pip installs nothing, so stop before restarting.
@@ -172,19 +200,43 @@ jobs:
               git reset --hard "$PREVIOUS_COMMIT"
               exit 1
             fi
-            cd backend && alembic upgrade head
-            cd ~/riversseasoceans/frontend && npm ci && npm run build
-            sudo systemctl restart uvicorn
-            sleep 5
-            if curl -sf --unix-socket /run/uvicorn/uvicorn.sock http://localhost/api/health; then
-              echo "Health check passed. Deploy successful"
-              exit 0
-            else
-              echo "Health check failed. Rolling back to $PREVIOUS_COMMIT"
-              cd ~/riversseasoceans
-              git checkout "$PREVIOUS_COMMIT"
-              source venv/bin/activate
-              pip install -r backend/requirements.txt
-              sudo systemctl restart uvicorn
+
+            # A failed migration stops the deploy before the restart. The
+            # database is not downgraded automatically; check it by hand.
+            if ! (cd backend && alembic upgrade head); then
+              echo "alembic upgrade failed. Rolling back the code; check the database by hand."
+              roll_back
               exit 1
             fi
+
+            if ! (cd frontend && npm ci && npm run build); then
+              echo "Frontend build failed. Rolling back."
+              roll_back
+              exit 1
+            fi
+
+            sudo systemctl restart uvicorn
+
+            check_health() {
+              for i in 1 2 3 4 5 6; do
+                sleep 5
+                if curl -sf --unix-socket /run/uvicorn/uvicorn.sock http://localhost/api/health > /dev/null; then
+                  return 0
+                fi
+              done
+              return 1
+            }
+
+            if check_health; then
+              echo "Health check passed. Deploy successful at $(git rev-parse HEAD)"
+              exit 0
+            fi
+
+            echo "Health check failed. Rolling back to $PREVIOUS_COMMIT"
+            roll_back
+            if check_health; then
+              echo "Rolled back to $PREVIOUS_COMMIT and the health check passes. The deploy is still marked failed."
+            else
+              echo "Rolled back to $PREVIOUS_COMMIT but the health check STILL fails. Investigate the server now."
+            fi
+            exit 1
